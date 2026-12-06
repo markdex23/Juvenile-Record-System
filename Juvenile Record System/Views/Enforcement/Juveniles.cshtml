@@ -1,0 +1,243 @@
+@model IEnumerable<Juvenile_Record_System.Models.Juvenile>
+@using Juvenile_Record_System.Models
+@{
+    ViewBag.Title = "Juveniles";
+    Layout = "~/Views/Shared/_MainLayout.cshtml";
+
+    var selectedJuvenile = ViewBag.SelectedJuvenile as Juvenile;
+    int? selectedViolationId = ViewBag.SelectedViolationId as int?;
+    var violations = ViewBag.Violations as List<Violation> ?? new List<Violation>();
+    var historicalRecords = ViewBag.HistoricalRecords as List<Violation> ?? new List<Violation>();
+    var auditLogs = ViewBag.AuditLogs as List<AuditLog> ?? new List<AuditLog>();
+}
+
+@if (TempData["ErrorMessage"] != null)
+{
+    <div class="alert alert-danger">@TempData["ErrorMessage"]</div>
+}
+
+<div class="admin-card">
+    <h1 class="h3 mb-2">Juveniles</h1>
+    <p class="text-subtle mb-3">Select a juvenile record to log a processed penalty and view historical records, violation logs, and audit trails.</p>
+
+    @using (Html.BeginForm("Index", "Juveniles", FormMethod.Get, new { @class = "row g-2 mb-3" }))
+    {
+        <div class="col-md-8">
+            <input type="text" name="searchString" value="@Request["searchString"]" class="form-control"
+                   placeholder="Search by full name or juvenile ID..." />
+        </div>
+        <div class="col-md-4">
+            <button type="submit" class="btn btn-secondary w-100">Search</button>
+        </div>
+    }
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Full Name</th>
+                    <th>Birth Date</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model != null && Model.Any())
+                {
+                    foreach (var item in Model)
+                    {
+                        bool isSelected = selectedJuvenile != null && selectedJuvenile.JuvenileId == item.JuvenileId;
+                        <tr class="@(isSelected ? "table-primary" : "")">
+                            <td>J-@item.JuvenileId.ToString("D5")</td>
+                            <td>@item.FullName</td>
+                            <td>@item.BirthDate.ToString("yyyy-MM-dd")</td>
+                            <td><span class="badge bg-info text-dark">@item.RecordStatus</span></td>
+                            <td class="text-end">
+                                <a href="@Url.Action("Index", "Juveniles", new { id = item.JuvenileId, searchString = Request["searchString"] })"
+                                   class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-primary")">
+                                    @(isSelected ? "Selected" : "Open Logs")
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr>
+                        <td colspan="5" class="text-center text-muted py-3">No juvenile records found.</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (selectedJuvenile != null)
+{
+    <!-- Log Processed Penalty -->
+    <div class="admin-card">
+        <h5 class="fw-bold mb-3">Log Processed Penalty — J-@selectedJuvenile.JuvenileId.ToString("D5") (@selectedJuvenile.FullName)</h5>
+        @using (Html.BeginForm("LogPenalty", "Juveniles", FormMethod.Post))
+        {
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="juvenileId" value="@selectedJuvenile.JuvenileId" />
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label for="violationId" class="form-label fw-semibold">Violation</label>
+                    <select name="violationId" id="violationId" class="form-select">
+                        <option value="">General Juvenile Record</option>
+                        @foreach (var v in violations)
+                        {
+                            <option value="@v.ViolationId" @(selectedViolationId == v.ViolationId ? "selected" : "")>
+                                #@v.ViolationId - @v.ViolationDate.ToString("yyyy-MM-dd") (@v.Status)
+                            </option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="penaltyDecision" class="form-label fw-semibold">Processed Penalty</label>
+                    <input type="text" name="penaltyDecision" id="penaltyDecision" class="form-control"
+                           placeholder="Enter processed penalty" required />
+                </div>
+                <div class="col-md-4">
+                    <label for="recordStatus" class="form-label fw-semibold">Record Status</label>
+                    <select name="recordStatus" id="recordStatus" class="form-select">
+                        <option value="Active" @(selectedJuvenile.RecordStatus == "Active" ? "selected" : "")>Active</option>
+                        <option value="Inactive" @(selectedJuvenile.RecordStatus == "Inactive" ? "selected" : "")>Inactive</option>
+                        <option value="Archived" @(selectedJuvenile.RecordStatus == "Archived" ? "selected" : "")>Archived</option>
+                    </select>
+                </div>
+                <div class="col-12">
+                    <label for="penaltyRemarks" class="form-label fw-semibold">Remarks</label>
+                    <textarea name="penaltyRemarks" id="penaltyRemarks" rows="2" class="form-control"
+                              placeholder="Review Officer notes"></textarea>
+                </div>
+                <div class="col-12 text-end">
+                    <button type="submit" class="btn btn-primary">Log Penalty</button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Historical Records -->
+    <div class="admin-card">
+        <h5 class="fw-bold mb-3">Historical Records</h5>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Violation ID</th>
+                        <th>Date</th>
+                        <th>Status</th>
+                        <th>Logged Penalty & Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (historicalRecords.Any())
+                    {
+                        foreach (var h in historicalRecords)
+                        {
+                            <tr>
+                                <td>#@h.ViolationId</td>
+                                <td>@h.ViolationDate.ToString("yyyy-MM-dd")</td>
+                                <td><span class="badge bg-success">@h.Status</span></td>
+                                <td style="white-space: pre-line;">@h.Description</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-3">No historical penalty logs yet.</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Violation Logs -->
+    <div class="admin-card">
+        <h5 class="fw-bold mb-3">Violation Logs</h5>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Violation ID</th>
+                        <th>Date</th>
+                        <th>Description</th>
+                        <th>Status</th>
+                        <th>Recorded By</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (violations.Any())
+                    {
+                        foreach (var v in violations)
+                        {
+                            <tr>
+                                <td>#@v.ViolationId</td>
+                                <td>@v.ViolationDate.ToString("yyyy-MM-dd")</td>
+                                <td style="white-space: pre-line;">@v.Description</td>
+                                <td><span class="badge bg-secondary">@v.Status</span></td>
+                                <td>@(v.Recorder != null ? v.Recorder.Username : $"User #{v.RecordedBy}")</td>
+                                <td class="text-end">
+                                    <a href="@Url.Action("Index", "Juveniles", new { id = selectedJuvenile.JuvenileId, violationId = v.ViolationId, searchString = Request["searchString"] })"
+                                       class="btn btn-sm btn-outline-primary">Select</a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-3">No violation logs for this juvenile.</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Audit Trails -->
+    <div class="admin-card">
+        <h5 class="fw-bold mb-3">Audit Trails</h5>
+        <div class="table-responsive">
+            <table class="table table-striped align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>Review Officer</th>
+                        <th>Action</th>
+                        <th>Entity</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (auditLogs.Any())
+                    {
+                        foreach (var log in auditLogs)
+                        {
+                            <tr>
+                                <td>@log.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                <td>@(log.User != null ? log.User.Username : $"User #{log.UserId}")</td>
+                                <td><span class="badge bg-dark">@log.Action</span></td>
+                                <td>@log.EntityType @(string.IsNullOrEmpty(log.EntityId) ? "" : $"#{log.EntityId}")</td>
+                                <td>@log.Details</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">No audit trail entries for this record.</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
